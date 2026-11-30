@@ -88,7 +88,7 @@ config SPOTFLOW_METRICS_SYSTEM_COLLECTION_INTERVAL
 	default 10
 	range 1 360
 	help
-	  How often to sample system metrics (memory, CPU, network, etc.).
+	  How often to sample system metrics such as memory and CPU.
 	  Valid range: 1-360 seconds.
 	  Lower values increase CPU overhead but provide finer granularity.
 
@@ -105,5 +105,7 @@ config SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL
 
 	  With PT0S, each collection produces a separate message.
 	  With aggregation, samples within the window are combined (min/max/sum/count).
+	  Network metrics report the current cumulative byte counters once per
+	  aggregation interval, or once per collection when this setting is 0.
 
 endif # SPOTFLOW_METRICS_SYSTEM

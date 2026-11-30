@@ -35,9 +35,21 @@
 
 static esp_timer_handle_t g_collection_timer = NULL;
 
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static esp_timer_handle_t g_network_collection_timer;
+#endif
+
 static void collection_timer_handler(void* arg);
 
 static void spotflow_metrics_collection_task(void* arg);
+
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static void schedule_network_collection(void);
+static void network_collection_timer_handler(void* arg);
+static void network_collection_task(void* arg);
+#endif
 
 int spotflow_metrics_system_init(void)
 {
@@ -97,6 +109,15 @@ int spotflow_metrics_system_init(void)
 	/* Immediate first run */
 	ESP_ERROR_CHECK(esp_timer_start_once(g_collection_timer, 0));
 
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+	const esp_timer_create_args_t network_timer_args = {
+		.callback = network_collection_timer_handler, .name = "network_metrics_timer"
+	};
+	ESP_ERROR_CHECK(esp_timer_create(&network_timer_args, &g_network_collection_timer));
+	schedule_network_collection();
+#endif
+
 	SPOTFLOW_LOG(
 	    "System metrics initialized: %d metrics registered, collection=%ds, aggregation=%ds",
 	    registered_count, CONFIG_SPOTFLOW_METRICS_SYSTEM_COLLECTION_INTERVAL,
@@ -143,7 +164,8 @@ static void spotflow_metrics_collection_task(void* arg)
 	spotflow_metrics_system_heap_collect();
 #endif
 
-#ifdef CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL == 0
 	spotflow_metrics_system_network_collect();
 #endif
 
@@ -168,5 +190,31 @@ static void spotflow_metrics_collection_task(void* arg)
 int spotflow_metrics_system_enable_thread_stack(TaskHandle_t task)
 {
 	return spotflow_metrics_system_stack_enable_thread(task);
+}
+#endif
+
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static void schedule_network_collection(void)
+{
+	ESP_ERROR_CHECK(esp_timer_start_once(g_network_collection_timer,
+					     CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL *
+						     1000000ULL));
+}
+
+static void network_collection_timer_handler(void* arg)
+{
+	if (xTaskCreate(network_collection_task, "spotflow_net", 4096, NULL, tskIDLE_PRIORITY + 1,
+			NULL) != pdPASS) {
+		SPOTFLOW_LOG("Failed to create network metrics task");
+		schedule_network_collection();
+	}
+}
+
+static void network_collection_task(void* arg)
+{
+	spotflow_metrics_system_network_collect();
+	schedule_network_collection();
+	vTaskDelete(NULL);
 }
 #endif
