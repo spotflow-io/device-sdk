@@ -3,6 +3,7 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #ifdef __cplusplus
@@ -16,6 +17,14 @@ struct message_metadata {
 	const char* source;
 };
 
+/**
+ * @brief Capture an ESP-IDF log and forward it to the original output if configured.
+ *
+ * @param fmt Log format string
+ * @param args Arguments for the format string
+ * @return Result of the original output, or the formatted body length if no output is configured.
+ *         Returns 0 if the log is dropped and -EINVAL if fmt is NULL.
+ */
 int spotflow_log_backend(const char* fmt, va_list args);
 void spotflow_log_backend_try_set_runtime_filter(uint8_t level);
 
@@ -23,4 +32,4 @@ void spotflow_log_backend_try_set_runtime_filter(uint8_t level);
 }
 #endif
 
-#endif
+#endif /* SPOTFLOW_LOG_BACKEND_H */

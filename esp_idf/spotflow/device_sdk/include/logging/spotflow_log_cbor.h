@@ -10,8 +10,31 @@ extern "C" {
 
 struct message_metadata;
 
+/**
+ * @brief Encode a log message as CBOR.
+ *
+ * @param log_template Template bytes
+ * @param template_len Number of template bytes to encode
+ * @param body Formatted message bytes
+ * @param body_len Number of body bytes before removing a trailing newline, if present
+ * @param out_len Receives the encoded message length in bytes on success
+ * @param metadata Log message metadata
+ * @return Allocated CBOR buffer that the caller must free, or NULL on invalid arguments or
+ *         allocation failure.
+ */
 uint8_t* spotflow_log_cbor(const char* log_template, size_t template_len, const char* body,
-			   size_t body_len, size_t* out_len, const struct message_metadata* metadata);
+			   size_t body_len, size_t* out_len,
+			   const struct message_metadata* metadata);
+
+/**
+ * @brief Encode and queue a log message if it meets the upload filters.
+ *
+ * @param log_template Template bytes
+ * @param template_len Number of template bytes to encode
+ * @param body Formatted message bytes
+ * @param body_len Number of body bytes before removing a trailing newline, if present
+ * @param metadata Log message metadata
+ */
 void spotflow_log_cbor_send(const char* log_template, size_t template_len, const char* body,
 			    size_t body_len, const struct message_metadata* metadata);
 
@@ -23,4 +46,4 @@ uint8_t spotflow_log_cbor_convert_char_log_lvl(const char lvl);
 }
 #endif
 
-#endif
+#endif /* SPOTFLOW_LOG_CBOR_H */

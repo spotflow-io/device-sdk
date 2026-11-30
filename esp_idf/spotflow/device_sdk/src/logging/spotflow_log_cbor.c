@@ -1,13 +1,15 @@
-#include <stdlib.h>
+#include "logging/spotflow_log_cbor.h"
 
 #include "spotflow.h"
-#include "logging/spotflow_log_backend.h"
-#include "logging/spotflow_log_cbor.h"
-#include "logging/spotflow_log_queue.h"
 #include "configs/spotflow_config_options.h"
+#include "logging/spotflow_log_backend.h"
+#include "logging/spotflow_log_queue.h"
 #include "net/spotflow_mqtt.h"
-#include "esp_log_level.h"
+
+#include <stdlib.h>
+
 #include "cbor.h"
+#include "esp_log_level.h"
 
 /* optimized property keys */
 #define KEY_MESSAGE_TYPE 0x00
@@ -29,8 +31,14 @@ typedef enum {
 } LogSeverity;
 
 uint8_t* spotflow_log_cbor(const char* log_template, size_t template_len, const char* body,
-			   size_t body_len, size_t* out_len, const struct message_metadata* metadata)
+			   size_t body_len, size_t* out_len,
+			   const struct message_metadata* metadata)
 {
+	if (!log_template || !body || !out_len || !metadata) {
+		SPOTFLOW_LOG("Invalid log arguments for CBOR encoding");
+		return NULL;
+	}
+
 	CborEncoder encoder;
 	CborEncoder map_encoder;
 	CborEncoder labels_encoder;
@@ -89,6 +97,11 @@ uint8_t* spotflow_log_cbor(const char* log_template, size_t template_len, const 
 void spotflow_log_cbor_send(const char* log_template, size_t template_len, const char* body,
 			    size_t body_len, const struct message_metadata* metadata)
 {
+	if (!log_template || !body || !metadata) {
+		SPOTFLOW_LOG("Invalid log arguments for CBOR sending");
+		return;
+	}
+
 	if (body_len == 0 || body_len >= CONFIG_SPOTFLOW_LOG_BUFFER_SIZE) {
 		return;
 	}
@@ -99,8 +112,8 @@ void spotflow_log_cbor_send(const char* log_template, size_t template_len, const
 	}
 
 	size_t encoded_len;
-	uint8_t* encoded =
-		spotflow_log_cbor(log_template, template_len, body, body_len, &encoded_len, metadata);
+	uint8_t* encoded = spotflow_log_cbor(log_template, template_len, body, body_len,
+					     &encoded_len, metadata);
 	if (!encoded) {
 		return;
 	}

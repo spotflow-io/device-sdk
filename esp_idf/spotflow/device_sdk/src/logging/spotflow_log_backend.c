@@ -1,11 +1,13 @@
+#include "logging/spotflow_log_backend.h"
+
+#include "logging/spotflow_log_cbor.h"
+#include "spotflow.h"
+
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include "spotflow.h"
-#include "logging/spotflow_log_backend.h"
-#include "logging/spotflow_log_cbor.h"
 
 typedef enum {
 	SPOTFLOW_LOG_PREFIX_NONE,
@@ -20,6 +22,11 @@ static size_t log_length_without_color_reset(const char* text, size_t len);
 
 int spotflow_log_backend(const char* fmt, va_list args)
 {
+	if (!fmt) {
+		SPOTFLOW_LOG("Missing log format");
+		return -EINVAL;
+	}
+
 	static size_t sequence = 0;
 	struct message_metadata metadata = { 0 };
 	metadata.sequence_number = sequence;

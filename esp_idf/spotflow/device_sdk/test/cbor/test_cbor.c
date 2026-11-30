@@ -1,5 +1,7 @@
 #include "test_common.h"
 
+#include <stdlib.h>
+
 /* optimized property keys */
 #define KEY_MESSAGE_TYPE 0x00
 #define LOGS_MESSAGE_TYPE 0x00
@@ -180,9 +182,10 @@ TEST_CASE("CBOR respects explicit log template and body lengths", "[spotflow][cb
 				     sizeof("Value: 42") - 1, &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
-	TEST_SPOTFLOW_ASSERT_TRUE(contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY_TEMPLATE,
-							 "Value: %d"));
-	TEST_SPOTFLOW_ASSERT_TRUE(contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY, "Value: 42"));
+	TEST_SPOTFLOW_ASSERT_TRUE(
+		contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY_TEMPLATE, "Value: %d"));
+	TEST_SPOTFLOW_ASSERT_TRUE(
+		contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY, "Value: 42"));
 }
 
 TEST_CASE("CBOR handles empty source string", "[spotflow][cbor]")
@@ -237,7 +240,8 @@ TEST_CASE("CBOR encodes large log body", "[spotflow][cbor]")
 					 .severity = LOG_SEVERITY_INFO,
 					 .source = "large_test" };
 
-	cbor_buf = spotflow_log_cbor(template, strlen(template), body, strlen(body), &cbor_len, &meta);
+	cbor_buf =
+		spotflow_log_cbor(template, strlen(template), body, strlen(body), &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
 
