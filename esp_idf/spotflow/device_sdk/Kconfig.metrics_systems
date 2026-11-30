@@ -38,7 +38,7 @@ config SPOTFLOW_METRICS_SYSTEM_CPU
 	select FREERTOS_GENERATE_RUN_TIME_STATS
 	default y
 	help
-	  Collect CPU utilization percentage.
+	  Collect CPU utilization percentage for core 0.
 
 config SPOTFLOW_METRICS_SYSTEM_CONNECTION
 	bool "Enable connection state metrics"

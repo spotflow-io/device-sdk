@@ -107,12 +107,16 @@ int spotflow_metrics_system_init(void)
 
 static void collection_timer_handler(void* arg)
 {
-	BaseType_t ret;
+#ifdef CONFIG_SPOTFLOW_METRICS_SYSTEM_CPU
+	/* Keep both CPU utilization samples on core 0 across the sampling delay. */
+	const BaseType_t core_id = 0;
+#else
+	const BaseType_t core_id = tskNO_AFFINITY;
+#endif /* CONFIG_SPOTFLOW_METRICS_SYSTEM_CPU */
 
-	/* Spawn worker task */
-	ret = xTaskCreate(spotflow_metrics_collection_task, "spotflow_metrics_task",
-			  4096, /* stack size */
-			  NULL, tskIDLE_PRIORITY + 1, NULL);
+	BaseType_t ret =
+		xTaskCreatePinnedToCore(spotflow_metrics_collection_task, "spotflow_metrics_task",
+					4096, NULL, tskIDLE_PRIORITY + 1, NULL, core_id);
 
 	if (ret != pdPASS) {
 		SPOTFLOW_LOG("Failed to create metrics task");
