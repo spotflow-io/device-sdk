@@ -24,6 +24,7 @@ struct message_metadata {
  * @param args Arguments for the format string
  * @return Result of the original output, or the formatted body length if no output is configured.
  *         Returns 0 if the log is dropped and -EINVAL if fmt is NULL.
+ * @note This callback must be reentrant because ESP-IDF can call it from multiple tasks at once.
  */
 int spotflow_log_backend(const char* fmt, va_list args);
 void spotflow_log_backend_try_set_runtime_filter(uint8_t level);

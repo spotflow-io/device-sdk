@@ -5,6 +5,7 @@
 
 #include <errno.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,8 @@ typedef enum {
 	SPOTFLOW_LOG_PREFIX_V1_TIME_STRING,
 } spotflow_log_prefix_t;
 
+static atomic_size_t sequence;
+
 static const char* skip_color_prefix(const char* fmt);
 static size_t log_length_without_color_reset(const char* text, size_t len);
 
@@ -27,10 +30,9 @@ int spotflow_log_backend(const char* fmt, va_list args)
 		return -EINVAL;
 	}
 
-	static size_t sequence = 0;
-	struct message_metadata metadata = { 0 };
-	metadata.sequence_number = sequence;
-	sequence++;
+	struct message_metadata metadata = {
+		.sequence_number = atomic_fetch_add_explicit(&sequence, 1, memory_order_relaxed),
+	};
 
 	const char* body_fmt = fmt;
 	const char* prefix_end = NULL;
