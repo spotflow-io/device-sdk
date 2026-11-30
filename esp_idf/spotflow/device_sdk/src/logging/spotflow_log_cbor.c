@@ -1,3 +1,4 @@
+#include <stdlib.h>
 
 #include "spotflow.h"
 #include "logging/spotflow_log_backend.h"
@@ -27,19 +28,10 @@ typedef enum {
 	LOG_SEVERITY_DEBUG = 0x1E, // Debug
 } LogSeverity;
 
-/**
- * @brief To create the message format for logs in CBOR format
- *
- * @param body
- * @param severity
- * @param out_len
- * @return uint8_t*
- */
-uint8_t* spotflow_log_cbor(const char* log_template, char* body, size_t* out_len,
-			   const struct message_metadata* metadata)
+uint8_t* spotflow_log_cbor(const char* log_template, size_t template_len, const char* body,
+			   size_t body_len, size_t* out_len, const struct message_metadata* metadata)
 {
-	// Buffer to create array to cointain several items
-	CborEncoder array_encoder;
+	CborEncoder encoder;
 	CborEncoder map_encoder;
 	CborEncoder labels_encoder;
 
@@ -49,36 +41,29 @@ uint8_t* spotflow_log_cbor(const char* log_template, char* body, size_t* out_len
 		return NULL;
 	}
 
-	int body_len = strlen(body);
-
-	// Check if the last character is a newline and remove it
-	if (body_len > 0 && body[body_len - 1] == '\n') {
-		body[body_len - 1] = '\0';
-	}
-
 	int has_severity = metadata->severity != 0;
 	int has_source = metadata->source && metadata->source[0] != '\0';
+	if (body_len > 0 && body[body_len - 1] == '\n') {
+		body_len--;
+	}
 
-	cbor_encoder_init(&array_encoder, buf, CONFIG_SPOTFLOW_CBOR_LOG_MAX_LEN, 0);
-	cbor_encoder_create_map(&array_encoder, &map_encoder, 5 + has_severity + has_source); // {
-	// Get device uptime in milliseconds since boot
-	/* messageType: "LOG" */
+	cbor_encoder_init(&encoder, buf, CONFIG_SPOTFLOW_CBOR_LOG_MAX_LEN, 0);
+	cbor_encoder_create_map(&encoder, &map_encoder, 5 + has_severity + has_source);
 	cbor_encode_uint(&map_encoder, KEY_MESSAGE_TYPE);
 	cbor_encode_uint(&map_encoder, LOGS_MESSAGE_TYPE);
 
 	cbor_encode_uint(&map_encoder, KEY_BODY);
-	cbor_encode_text_stringz(&map_encoder, body);
+	cbor_encode_text_string(&map_encoder, body, body_len);
 
 	if (has_severity) {
 		cbor_encode_uint(&map_encoder, KEY_SEVERITY);
 		cbor_encode_uint(&map_encoder, metadata->severity);
-	}else{
+	} else {
 		SPOTFLOW_DEBUG("Log severity is 0, skipping severity field in CBOR");
 	}
 
 	cbor_encode_uint(&map_encoder, KEY_BODY_TEMPLATE);
-	cbor_encode_text_stringz(&map_encoder, log_template);
-	//------------Metadata
+	cbor_encode_text_string(&map_encoder, log_template, template_len);
 
 	cbor_encode_uint(&map_encoder, KEY_SEQUENCE_NUMBER);
 	cbor_encode_uint(&map_encoder, metadata->sequence_number);
@@ -88,41 +73,41 @@ uint8_t* spotflow_log_cbor(const char* log_template, char* body, size_t* out_len
 
 	if (has_source) {
 		cbor_encode_uint(&map_encoder, KEY_LABELS);
-		cbor_encoder_create_map(&map_encoder, &labels_encoder, 1); // {
+		cbor_encoder_create_map(&map_encoder, &labels_encoder, 1);
 		cbor_encode_text_stringz(&labels_encoder, "source");
 		cbor_encode_text_stringz(&labels_encoder, metadata->source);
-		cbor_encoder_close_container(&map_encoder, &labels_encoder); // }
-	}else{
+		cbor_encoder_close_container(&map_encoder, &labels_encoder);
+	} else {
 		SPOTFLOW_DEBUG("Log source is empty, skipping source field in CBOR");
 	}
 
-	cbor_encoder_close_container(&array_encoder, &map_encoder); // }
-	// Allocate buffer for JSON string (adjust size as needed)
-
-	*out_len = cbor_encoder_get_buffer_size(&array_encoder, buf);
+	cbor_encoder_close_container(&encoder, &map_encoder);
+	*out_len = cbor_encoder_get_buffer_size(&encoder, buf);
 	return buf;
 }
 
-/**
- * @brief Form and send the CBOR parameters
- *
- * @param buffer
- */
-void spotflow_log_cbor_send(const char* fmt, char* buffer, const struct message_metadata* metadata)
+void spotflow_log_cbor_send(const char* log_template, size_t template_len, const char* body,
+			    size_t body_len, const struct message_metadata* metadata)
 {
-	size_t len = strlen(buffer);
-	int tmp_log_level = spotflow_cbor_convert_severity_to_log_level(metadata->severity);
-	int tmp_get_sent_log = spotflow_config_get_sent_log_level();
-	if ((tmp_log_level <= tmp_get_sent_log)) {
-		if (len > 0 && len < CONFIG_SPOTFLOW_LOG_BUFFER_SIZE) {
-			uint8_t* clog_cbor = spotflow_log_cbor(fmt, buffer, &len,
-							       metadata); // It reuses the length
-
-			spotflow_queue_push(clog_cbor, len);
-			spotflow_mqtt_notify_action(SPOTFLOW_MQTT_NOTIFY_LOGS);
-			free(clog_cbor);
-		}
+	if (body_len == 0 || body_len >= CONFIG_SPOTFLOW_LOG_BUFFER_SIZE) {
+		return;
 	}
+
+	uint8_t log_level = spotflow_cbor_convert_severity_to_log_level(metadata->severity);
+	if (log_level > spotflow_config_get_sent_log_level()) {
+		return;
+	}
+
+	size_t encoded_len;
+	uint8_t* encoded =
+		spotflow_log_cbor(log_template, template_len, body, body_len, &encoded_len, metadata);
+	if (!encoded) {
+		return;
+	}
+
+	spotflow_queue_push(encoded, encoded_len);
+	spotflow_mqtt_notify_action(SPOTFLOW_MQTT_NOTIFY_LOGS);
+	free(encoded);
 }
 
 /**
