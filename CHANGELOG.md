@@ -10,6 +10,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * Zephyr BLE devices can expose an optional ingest key over GATT, using either Kconfig or the runtime ingest key callback. The SDK requires BLE link encryption by default when a key is configured.
+* ESP-IDF supports `espressif/cbor` versions `>=0.6.1~3,<8.0.0`, including 7.x.
+
+### Changed
+
+* ESP-IDF and Zephyr send one cumulative TX reading and one cumulative RX reading per network
+  interface at each system metrics aggregation interval (60 seconds by default). An interval of
+  `0` sends the readings on each collection.
+
+### Fixed
+
+* ESP-IDF Log V1 preserves severity and source metadata for colored logs and strips the ANSI
+  color codes from uploaded bodies and templates. CBOR encoding takes explicit lengths so the
+  backend can pass the trimmed template without copying it.
+* ESP-IDF assigns log sequence numbers atomically when multiple tasks log concurrently and
+  validates arguments to the logging and CBOR encoding functions.
+* ESP-IDF configuration diagnostics print the actual desired configuration version using the
+  correct integer format specifiers.
+* ESP-IDF pins the system metrics worker to core 0 when CPU metrics are enabled. CPU utilization
+  uses that core's idle counter and the same FreeRTOS clock for elapsed time.
 
 ## [1.0.0] - 2026-11-23
 ### Added
