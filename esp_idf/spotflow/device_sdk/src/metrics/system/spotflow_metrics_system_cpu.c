@@ -1,50 +1,19 @@
-#include "metrics/system/spotflow_metrics_system_connection.h"
+#include "metrics/system/spotflow_metrics_system_cpu.h"
+
 #include "metrics/system/spotflow_metrics_system.h"
 #include "metrics/spotflow_metrics_backend.h"
 #include "metrics/spotflow_metrics_types.h"
 #include "spotflow.h"
 
-#include <errno.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-#include <esp_timer.h>
 
 static struct spotflow_metric_float* g_cpu_utilization_metric;
 
-/**
- * @brief Get the idle runtime object
- *
- * @return uint32_t
- */
-static uint32_t get_idle_runtime()
-{
-	return ulTaskGetIdleRunTimeCounter();
-}
-
-/**
- * @brief Get CPU utilization
- *
- * @return float
- */
-static float get_cpu_utilization()
-{
-	uint32_t idle0_start = get_idle_runtime();
-	uint32_t total_start = esp_timer_get_time(); // microseconds
-
-	vTaskDelay(pdMS_TO_TICKS(1000)); // sample window = 1 sec
-	uint32_t idle0_end = get_idle_runtime();
-	uint32_t total_end = esp_timer_get_time();
-
-	uint32_t idle0_delta = idle0_end - idle0_start;
-
-	uint32_t total_time = total_end - total_start;
-
-	// convert to percentage (approximation)
-	float idle0_pct = (idle0_delta * 100.0f) / total_time;
-
-	float cpu0_load = 100.0f - idle0_pct;
-	return cpu0_load;
-}
+static uint32_t get_core0_idle_runtime(void);
+static uint32_t get_runtime_counter(void);
+static float get_cpu_utilization(void);
 
 /**
  * @brief Initialize CPU metrics
@@ -83,4 +52,38 @@ void spotflow_metrics_system_cpu_collect(void)
 	}
 
 	SPOTFLOW_DEBUG("CPU utilization: %.1f%%", utilization_0);
+}
+
+static uint32_t get_core0_idle_runtime(void)
+{
+#if defined(CONFIG_FREERTOS_SMP)
+	/* The SMP kernel's generic idle counter sums all cores. */
+	return ulTaskGetRunTimeCounter(xTaskGetIdleTaskHandleForCore(0));
+#else
+	/* The collection task is pinned to core 0. */
+	return ulTaskGetIdleRunTimeCounter();
+#endif /* CONFIG_FREERTOS_SMP */
+}
+
+static uint32_t get_runtime_counter(void)
+{
+#ifdef portALT_GET_RUN_TIME_COUNTER_VALUE
+	uint32_t runtime;
+	portALT_GET_RUN_TIME_COUNTER_VALUE(runtime);
+	return runtime;
+#else
+	return portGET_RUN_TIME_COUNTER_VALUE();
+#endif /* portALT_GET_RUN_TIME_COUNTER_VALUE */
+}
+
+static float get_cpu_utilization(void)
+{
+	uint32_t idle_start = get_core0_idle_runtime();
+	uint32_t total_start = get_runtime_counter();
+
+	vTaskDelay(pdMS_TO_TICKS(1000));
+
+	uint32_t idle_delta = get_core0_idle_runtime() - idle_start;
+	uint32_t total_delta = get_runtime_counter() - total_start;
+	return 100.0f - (idle_delta * 100.0f) / total_delta;
 }

@@ -83,17 +83,18 @@ int spotflow_metrics_system_network_init(void)
 		install_netif_hooks(netif);
 	}
 
+	/* Report cumulative byte counters as individual samples. */
 	rc = spotflow_register_metric_int_with_labels(
-	    SPOTFLOW_METRIC_NAME_NETWORK_TX, SPOTFLOW_METRICS_SYSTEM_AGG_INTERVAL,
-	    CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_tx_metric);
+		SPOTFLOW_METRIC_NAME_NETWORK_TX, SPOTFLOW_AGG_INTERVAL_NONE,
+		CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_tx_metric);
 	if (rc < 0) {
 		SPOTFLOW_LOG("Failed to register network TX metric");
 		return rc;
 	}
 
 	rc = spotflow_register_metric_int_with_labels(
-	    SPOTFLOW_METRIC_NAME_NETWORK_RX, SPOTFLOW_METRICS_SYSTEM_AGG_INTERVAL,
-	    CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_rx_metric);
+		SPOTFLOW_METRIC_NAME_NETWORK_RX, SPOTFLOW_AGG_INTERVAL_NONE,
+		CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_rx_metric);
 	if (rc < 0) {
 		SPOTFLOW_LOG("Failed to register network RX metric");
 		return rc;

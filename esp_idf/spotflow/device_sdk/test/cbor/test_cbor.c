@@ -1,5 +1,7 @@
 #include "test_common.h"
 
+#include <stdlib.h>
+
 /* optimized property keys */
 #define KEY_MESSAGE_TYPE 0x00
 #define LOGS_MESSAGE_TYPE 0x00
@@ -137,7 +139,8 @@ TEST_CASE("CBOR encodes a simple log correctly", "[spotflow][cbor]")
 					 .severity = LOG_SEVERITY_INFO,
 					 .source = "unit_test" };
 
-	cbor_buf = spotflow_log_cbor(template_str, body, &cbor_len, &meta);
+	cbor_buf = spotflow_log_cbor(template_str, strlen(template_str), body, strlen(body),
+				     &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
 	TEST_SPOTFLOW_ASSERT_LESS_OR_EQUAL(MAX_CBOR_LEN, cbor_len);
@@ -169,6 +172,22 @@ TEST_CASE("CBOR encodes a simple log correctly", "[spotflow][cbor]")
 	cbor_buf = NULL;
 }
 
+TEST_CASE("CBOR respects explicit log template and body lengths", "[spotflow][cbor]")
+{
+	const char log_template[] = "Value: %d\033[0m\n";
+	const char body[] = "Value: 42\033[0m\n";
+	const struct message_metadata meta = { 0 };
+
+	cbor_buf = spotflow_log_cbor(log_template, sizeof("Value: %d") - 1, body,
+				     sizeof("Value: 42") - 1, &cbor_len, &meta);
+
+	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
+	TEST_SPOTFLOW_ASSERT_TRUE(
+		contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY_TEMPLATE, "Value: %d"));
+	TEST_SPOTFLOW_ASSERT_TRUE(
+		contains_cbor_text_value(cbor_buf, cbor_len, KEY_BODY, "Value: 42"));
+}
+
 TEST_CASE("CBOR handles empty source string", "[spotflow][cbor]")
 {
 	const char* template_str = "Template";
@@ -178,7 +197,8 @@ TEST_CASE("CBOR handles empty source string", "[spotflow][cbor]")
 					 .source = "",
 					 .severity = LOG_SEVERITY_WARN };
 
-	cbor_buf = spotflow_log_cbor(template_str, body, &cbor_len, &meta);
+	cbor_buf = spotflow_log_cbor(template_str, strlen(template_str), body, strlen(body),
+				     &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_len > 0U);
@@ -220,7 +240,8 @@ TEST_CASE("CBOR encodes large log body", "[spotflow][cbor]")
 					 .severity = LOG_SEVERITY_INFO,
 					 .source = "large_test" };
 
-	cbor_buf = spotflow_log_cbor(template, body, &cbor_len, &meta);
+	cbor_buf =
+		spotflow_log_cbor(template, strlen(template), body, strlen(body), &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
 
@@ -230,19 +251,16 @@ TEST_CASE("CBOR encodes large log body", "[spotflow][cbor]")
 	cbor_buf = NULL;
 }
 
-TEST_CASE("CBOR handles NULL body safely", "[spotflow][cbor]")
+TEST_CASE("CBOR handles an empty body", "[spotflow][cbor]")
 {
 	const char* template = "Template";
-	char* body = NULL;
 
 	struct message_metadata meta = { .sequence_number = 5,
 					 .uptime_ms = 0,
 					 .severity = LOG_SEVERITY_INFO,
 					 .source = "null_test" };
 
-	// Allocate a dummy empty string if NULL
-	char dummy_body[] = "";
-	cbor_buf = spotflow_log_cbor(template, body ? body : dummy_body, &cbor_len, &meta);
+	cbor_buf = spotflow_log_cbor(template, strlen(template), "", 0, &cbor_len, &meta);
 
 	TEST_SPOTFLOW_ASSERT_TRUE(cbor_buf != NULL);
 
