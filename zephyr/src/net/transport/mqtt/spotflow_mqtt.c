@@ -29,7 +29,8 @@
 /* Maximum size of the payload of config C2D messages */
 #define C2D_PAYLOAD_BUFFER_SIZE 32
 
-#define DEFAULT_GENERAL_TIMEOUT_MSEC 500
+#define MQTT_CONNECT_RETRY_DELAY_MSEC 5000
+#define MQTT_CONNACK_TIMEOUT_MSEC 5000
 #define SPOTFLOW_MQTT_INGEST_CBOR_TOPIC "ingest-cbor"
 #define SPOTFLOW_MQTT_CONFIG_CBOR_D2C_TOPIC "config-cbor-d2c"
 #define SPOTFLOW_MQTT_CONFIG_CBOR_C2D_TOPIC "config-cbor-c2d"
@@ -165,7 +166,7 @@ void spotflow_mqtt_establish_mqtt()
 		int rc;
 		rc = client_init(&mqtt_client_toolset.mqtt_client);
 		if (rc != 0) {
-			k_sleep(K_MSEC(DEFAULT_GENERAL_TIMEOUT_MSEC));
+			k_sleep(K_MSEC(MQTT_CONNECT_RETRY_DELAY_MSEC));
 			continue;
 		}
 
@@ -173,7 +174,7 @@ void spotflow_mqtt_establish_mqtt()
 		if (rc < 0) {
 			LOG_DBG_PRINT_RESULT("mqtt_connect", rc);
 			LOG_DBG_PRINT_RESULT("mqtt_connect - errno", errno);
-			k_sleep(K_MSEC(DEFAULT_GENERAL_TIMEOUT_MSEC));
+			k_sleep(K_MSEC(MQTT_CONNECT_RETRY_DELAY_MSEC));
 			mqtt_abort(&mqtt_client_toolset.mqtt_client);
 			continue;
 		}
@@ -184,22 +185,26 @@ void spotflow_mqtt_establish_mqtt()
 			mqtt_abort(&mqtt_client_toolset.mqtt_client);
 			/* consider breaking whole loop and exiting
 			 * - most likely not recoverable */
-			k_sleep(K_MSEC(DEFAULT_GENERAL_TIMEOUT_MSEC));
+			k_sleep(K_MSEC(MQTT_CONNECT_RETRY_DELAY_MSEC));
 			continue;
 		}
 
-		if (poll_with_timeout(DEFAULT_GENERAL_TIMEOUT_MSEC)) {
-			rc = mqtt_input(&mqtt_client_toolset.mqtt_client);
-			if (rc < 0) {
-				LOG_DBG(" mqtt_input() during CONNACK failed: rc=%d", rc);
-				mqtt_abort(&mqtt_client_toolset.mqtt_client);
-				k_sleep(K_MSEC(DEFAULT_GENERAL_TIMEOUT_MSEC));
-				continue;
+		rc = poll_with_timeout(MQTT_CONNACK_TIMEOUT_MSEC);
+		if (rc <= 0) {
+			if (rc == 0) {
+				LOG_WRN("Timed out waiting for MQTT CONNACK after %d ms",
+					MQTT_CONNACK_TIMEOUT_MSEC);
 			}
-		} else {
-			LOG_DBG("Poll not success");
 			mqtt_abort(&mqtt_client_toolset.mqtt_client);
-			k_sleep(K_MSEC(DEFAULT_GENERAL_TIMEOUT_MSEC));
+			k_sleep(K_MSEC(MQTT_CONNECT_RETRY_DELAY_MSEC));
+			continue;
+		}
+
+		rc = mqtt_input(&mqtt_client_toolset.mqtt_client);
+		if (rc < 0) {
+			LOG_DBG("mqtt_input() during CONNACK failed: rc=%d", rc);
+			mqtt_abort(&mqtt_client_toolset.mqtt_client);
+			k_sleep(K_MSEC(MQTT_CONNECT_RETRY_DELAY_MSEC));
 			continue;
 		}
 

@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Spotflow CC35X1` on TI LP-EM-CC35X1.
 
 ### Fixed
+* Allowed up to five seconds for the Zephyr MQTT broker to acknowledge a connection,
+  preventing premature retries on slow connections. Increased the connection retry
+  delay to five seconds.
 * Fixed potential deadlocks when starting a BLE artifact download recursively from
   another download's block callback by returning `-EBUSY`, even across instances.
 * Fixed OTA cancellation results not being reported after restoring an unfinished update attempt.
