@@ -69,7 +69,7 @@ void spotflow_report_reboot_reason(void)
 
 	if (rc == -ENOSYS) {
 		reset_cause_supported = false;
-		LOG_WRN("Reset cause not supported on this board; reporting UNKNOWN");
+		LOG_DBG("Hardware reset cause unavailable");
 	} else if (rc < 0) {
 		LOG_WRN("Failed to get reset cause: %d", rc);
 		return;
