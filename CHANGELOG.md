@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Added application-defined typed labels to Zephyr Session Metadata messages.
 * Added BLE support for TI LP-EM-CC2340R5
 * Added a west manifest for TI's SimpleLink Zephyr downstream.
+* Added Zephyr logs, metrics, coredumps, and MCUboot OTA sample profiles for the Microchip
+  SAM E54 Xplained Pro (`sam_e54_xpro`).
+* Added a Zephyr MCUboot OTA sample profile for the Microchip PIC32CK GC01 Curiosity Ultra
+  (`pic32ck_gc01_cult`).
 * Added runtime ingest keys for Zephyr via `CONFIG_SPOTFLOW_INGEST_KEY_DYNAMIC` and the required `spotflow_on_ingest_key_requested()` callback, while retaining compile-time validation of static ingest keys.
 
 ### Changed
@@ -45,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Treated a full Zephyr metrics queue as expected backpressure instead of logging each dropped metric as a warning and error.
 * Replaced Zephyr Kconfig option `CONFIG_SPOTFLOW_OTA_DOWNLOAD_RETRY_DELAY_MS` by `CONFIG_SPOTFLOW_OTA_DOWNLOAD_RETRY_INITIAL_DELAY_MS` and `CONFIG_SPOTFLOW_OTA_DOWNLOAD_RETRY_MAX_DELAY_MS`, enabling exponential backoff with jitter.
 * Scoped Zephyr Mbed TLS and socket defaults to the MQTT transport so BLE-only workspaces do not require Mbed TLS.
+* Updated the Zephyr BLE sample's default advertised names to `Spotflow SiWx917` on the
+  Silicon Labs SiWx917 Dev Kit, `Spotflow CC2340R5` on TI LP-EM-CC2340R5, and
+  `Spotflow CC35X1` on TI LP-EM-CC35X1.
 
 ### Fixed
 * Fixed potential deadlocks when starting a BLE artifact download recursively from
