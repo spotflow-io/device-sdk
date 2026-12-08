@@ -37,20 +37,24 @@ This sample showcases:
   - ESP32-C6-DevKitC
   - ESP32-S3-DevKitC
   - Infineon CY8CPROTO-062-4343W
+  - Microchip PIC32CK GC01 Curiosity Ultra (Ethernet)
+  - Microchip SAM E54 Xplained Pro (Ethernet)
   - Nordic nRF7002 DK
   - NXP FRDM-RW612 (Wi-Fi)
   - Raspberry Pi Pico W
 
 ## Software
 
-- Zephyr SDK version 4.3.0 or later
+- Zephyr 4.3.0 or later and a compatible Zephyr SDK. For the Microchip boards, use the
+  Microchip manifest and Zephyr SDK 1.0.1 from the
+  [Microchip setup guide](https://docs.spotflow.io/guides/microchip/setup).
 - Spotflow account: Sign up at [Spotflow](https://spotflow.io) to get your credentials
 
 # Building and Running
 
 ## Configure Credentials
 
-Copy the sample credentials file and add your WIFI details and Spotflow credentials:
+Copy the sample credentials file and add your Spotflow credentials. Set the Wi-Fi fields for a Wi-Fi connection:
 
 ```bash
 cp credentials-sample.conf credentials.conf
@@ -173,9 +177,10 @@ CONFIG_HEAP_MEM_POOL_ADD_SIZE_SPOTFLOW_METRICS_SYSTEM=20480  # 20KB for system m
 - Reduce max registered metrics: `CONFIG_SPOTFLOW_METRICS_MAX_REGISTERED`
 - Reduce max timeseries per dimensional metric in code
 
-## Queue Full Warnings
+## Missing Metric Samples
 
-- Increase queue size: `CONFIG_SPOTFLOW_METRICS_QUEUE_SIZE`
+- For bursts, increase `CONFIG_SPOTFLOW_METRICS_QUEUE_SIZE` and reserve heap for the queued
+  payloads with `CONFIG_HEAP_MEM_POOL_ADD_SIZE_SPOTFLOW_METRICS`.
 - Increase aggregation intervals (less frequent transmission)
 - Check MQTT connection stability
 

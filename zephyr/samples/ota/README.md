@@ -34,14 +34,24 @@ in the sample.
 
 ## Requirements
 
-- Board with [partitions needed for MCUboot](https://docs.mcuboot.com/readme-zephyr.html). Tested with FRDM-RW612 and FRDM-MCXN947 from NXP.
+- Board with [partitions needed for MCUboot](https://docs.mcuboot.com/readme-zephyr.html).
+  The sample was tested on the NXP FRDM-RW612 and FRDM-MCXN947.
 - MCUboot in a **rollback-capable** mode (swap using offset/move/scratch, or direct XIP / RAM load with revert).
-- Network connectivity (Wi-Fi by default; set `CONFIG_SPOTFLOW_USE_ETH=y` for Ethernet).
+- Network connectivity. On boards that support both Wi-Fi and Ethernet, the sample uses
+  Wi-Fi by default. Set `CONFIG_SPOTFLOW_USE_ETH=y` to select Ethernet.
 
 ## Set up workspace
 
-The sample can be compiled only within a Zephyr workspace with the Spotflow module.
-The easiest way to set up the workspace in a new directory is to follow the second step ([Create West Workspace](https://docs.spotflow.io/quickstart/zephyr#create-west-workspace)) of our [Zephyr quickstart guide](https://docs.spotflow.io/quickstart/zephyr).
+For PIC32CK GC01 Curiosity Ultra and SAM E54 Xplained Pro, follow the
+[Microchip OTA guide](https://docs.spotflow.io/guides/microchip/ota) for workspace setup,
+building, flashing, and deploying an update. After `west update` and before sysbuild,
+[apply the required driver patches](https://docs.spotflow.io/guides/microchip/setup#apply-the-driver-patches).
+Both boards require the GMAC G1 Ethernet patch. PIC32CK GC01 also requires the NVMCTRL G3
+flash patch.
+
+For other boards, set up a Zephyr workspace with the Spotflow module using the
+[Create West Workspace](https://docs.spotflow.io/quickstart/zephyr#create-west-workspace)
+step of the Zephyr quickstart.
 
 If the virtual environment is not activated, activate it:
 
@@ -66,12 +76,14 @@ Create a new credentials file from the template:
 cp credentials-sample.conf credentials.conf
 ```
 
-Edit `credentials.conf` with your Wi-Fi SSID/password and Spotflow device ID / ingest key.
-This file is merged automatically by CMake and included in `.gitignore`.
+Set the Spotflow device ID and ingest key in `credentials.conf`. For Wi-Fi, set the
+SSID and password as well. Leave those two fields empty when using Ethernet.
+CMake merges this file automatically, and Git ignores it.
 
 ## Build and flash
 
-With the Python virtual environment activated, run the following commands in the sample directory:
+For example, to build and flash the sample on FRDM-RW612, run these commands from the
+sample directory with the Python virtual environment activated.
 
 ```bash
 west build --sysbuild --board frdm_rw612 --pristine
@@ -83,9 +95,9 @@ west flash
 After you flash the sample to the board, follow these steps:
 
 1. Wait for the device to connect (watch serial logs for network and MQTT readiness).
-2. Modify the sample (such as by addding `LOG_INF("Hello, OTA updates!")`) and rebuild the sample.
+2. Make a visible change, such as adding `LOG_INF("Hello, OTA updates!")`, and rebuild the sample.
 3. Follow the instructions in the [OTA update deployment guide](https://docs.spotflow.io/using-spotflow/guides/ota) to upload the new firmware image to the [portal](https://app.spotflow.io/) and create a deployment targeting this device.
-   Use the firmware image `build/ota/zephyr/zephyr.signed.bin`, which is signed by the default signing key (suitable for testing only).
+   Use `ota/zephyr/zephyr.signed.bin` from your build directory. The default signing key is suitable for testing only.
    When creating the deployment, keep the *Main firmware* toggle selected so that the update is handled automatically by the device module.
 4. Observe serial logs during download and reboot. You should see main-firmware progress
    lines such as `phase=DOWNLOADING` and `phase=PENDING_REBOOT`.
@@ -96,8 +108,7 @@ After you flash the sample to the board, follow these steps:
    Main firmware confirmed successfully (phase=NOT_RUNNING result=1)
    ```
 
-7. In the portal deployment view, the device should move to **Succeeded** once results
-   are received.
+6. In the portal deployment view, wait for the device to move to **Succeeded**.
 
 Do not log or share artifact URLs or OTA secrets from serial output. See the
 [Zephyr OTA guide](https://docs.spotflow.io/guides/zephyr/ota-zephyr#security)
