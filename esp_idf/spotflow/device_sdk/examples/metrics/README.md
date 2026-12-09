@@ -4,6 +4,10 @@ In this example we are sending the Logs of the ESP32 to cloud.
 
 ## Configurations
 
+The SDK reports the current cumulative TX and RX byte counts per network interface once per
+`CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL` (60 seconds by default). Set the
+aggregation interval to `0` to report them on each system metrics collection.
+
 ## Instructions for running the example.
 - In your terminal run
 ```bash

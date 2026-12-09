@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -97,8 +98,8 @@ void spotflow_config_handle_desired_message(const uint8_t* payload, int len)
 		}
 	}
 
-	SPOTFLOW_LOG("Reported log severity %lu, desired config version %lu \n\n",
-		     reported_msg.minimal_log_severity, desired_msg.minimal_log_severity);
+	SPOTFLOW_LOG("Reported log severity %" PRIu32 ", desired config version %" PRIu64,
+		     reported_msg.minimal_log_severity, desired_msg.desired_config_version);
 	rc = spotflow_config_prepare_pending_message(&reported_msg);
 	if (rc < 0) {
 		SPOTFLOW_LOG("Failed to prepare reported configuration response message: %d", rc);

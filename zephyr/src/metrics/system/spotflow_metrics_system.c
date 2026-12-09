@@ -32,6 +32,11 @@ LOG_MODULE_DECLARE(spotflow_metrics, CONFIG_SPOTFLOW_METRICS_PROCESSING_LOG_LEVE
 
 static struct k_work_delayable g_collection_work;
 
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static struct k_work_delayable g_network_collection_work;
+#endif
+
 /*
  * Initialization state (use atomic for thread safety):
  * 0 = not initialized
@@ -41,6 +46,11 @@ static struct k_work_delayable g_collection_work;
 static atomic_t g_system_metrics_init_state = ATOMIC_INIT(0);
 
 static void collection_timer_handler(struct k_work* work);
+
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static void network_collection_handler(struct k_work* work);
+#endif
 
 int spotflow_metrics_system_init(void)
 {
@@ -117,6 +127,13 @@ int spotflow_metrics_system_init(void)
 	k_work_schedule(&g_collection_work,
 			K_SECONDS(CONFIG_SPOTFLOW_METRICS_SYSTEM_COLLECTION_INTERVAL));
 
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+	k_work_init_delayable(&g_network_collection_work, network_collection_handler);
+	k_work_schedule(&g_network_collection_work,
+			K_SECONDS(CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL));
+#endif
+
 	atomic_set(&g_system_metrics_init_state, 2);
 
 	LOG_INF("System metrics initialized: %d metrics registered, collection=%ds, "
@@ -145,7 +162,8 @@ static void collection_timer_handler(struct k_work* work)
 	spotflow_metrics_system_heap_collect();
 #endif
 
-#ifdef CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL == 0
 	spotflow_metrics_system_network_collect();
 #endif
 
@@ -165,5 +183,15 @@ static void collection_timer_handler(struct k_work* work)
 int spotflow_metrics_system_enable_thread_stack(struct k_thread* thread)
 {
 	return spotflow_metrics_system_stack_enable_thread(thread);
+}
+#endif
+
+#if defined(CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK) && \
+	CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL > 0
+static void network_collection_handler(struct k_work* work)
+{
+	spotflow_metrics_system_network_collect();
+	k_work_schedule(k_work_delayable_from_work(work),
+			K_SECONDS(CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL));
 }
 #endif

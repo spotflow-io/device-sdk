@@ -75,7 +75,11 @@ Alternatively add your credentials directly in `prj.conf`.
 
 # System Metrics
 
-The following system metrics are automatically collected every 60 seconds (configurable):
+By default, the SDK samples periodic system metrics such as heap and CPU every 10 seconds and
+reports their aggregates once per minute. Network metrics report the current cumulative TX and RX
+byte counts per interface once per aggregation interval (60 seconds by default). Set
+`CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL` to `0` to report the counters on each
+system metrics collection.
 
 | Metric Name | Type | Labels | Description |
 |---|---|---|---|
@@ -145,7 +149,8 @@ CONFIG_SPOTFLOW_METRICS_MAX_LABELS_PER_METRIC=4    # Max labels per metric
 
 # System metrics
 CONFIG_SPOTFLOW_METRICS_SYSTEM=y
-CONFIG_SPOTFLOW_METRICS_SYSTEM_INTERVAL=60         # Collection interval (seconds)
+CONFIG_SPOTFLOW_METRICS_SYSTEM_COLLECTION_INTERVAL=10  # Collection interval (seconds)
+CONFIG_SPOTFLOW_METRICS_SYSTEM_AGGREGATION_INTERVAL=60 # Aggregation and network reporting interval (seconds)
 CONFIG_SPOTFLOW_METRICS_SYSTEM_HEAP=y              # Enable heap metrics
 CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK=y           # Enable network metrics
 CONFIG_SPOTFLOW_METRICS_SYSTEM_CPU=y               # Enable CPU metrics

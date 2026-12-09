@@ -20,8 +20,9 @@ int spotflow_metrics_system_network_init(void)
 {
 	int rc;
 
+	/* Report cumulative byte counters as individual samples. */
 	rc = spotflow_register_metric_int_with_labels(
-		SPOTFLOW_METRIC_NAME_NETWORK_TX, SPOTFLOW_METRICS_SYSTEM_AGG_INTERVAL,
+		SPOTFLOW_METRIC_NAME_NETWORK_TX, SPOTFLOW_AGG_INTERVAL_NONE,
 		CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_tx_metric);
 	if (rc < 0) {
 		LOG_ERR("Failed to register network TX metric: %d", rc);
@@ -29,7 +30,7 @@ int spotflow_metrics_system_network_init(void)
 	}
 
 	rc = spotflow_register_metric_int_with_labels(
-		SPOTFLOW_METRIC_NAME_NETWORK_RX, SPOTFLOW_METRICS_SYSTEM_AGG_INTERVAL,
+		SPOTFLOW_METRIC_NAME_NETWORK_RX, SPOTFLOW_AGG_INTERVAL_NONE,
 		CONFIG_SPOTFLOW_METRICS_SYSTEM_NETWORK_MAX_INTERFACES, 1, &g_network_rx_metric);
 	if (rc < 0) {
 		LOG_ERR("Failed to register network RX metric: %d", rc);
