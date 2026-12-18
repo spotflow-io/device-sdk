@@ -2,7 +2,7 @@ Backport: Zephyr PR #123221 -- mchp_gmac_g1 robustness improvements
 Upstream: https://github.com/zephyrproject-rtos/zephyr/pull/123221
 Author: Benjamin Valentin <benjamin.valentin@ml-pa.com>
 Assisted-by: GitHub Copilot:Auto
-Microchip base: 303ef231d24120af736bbf0ac8ebab72488ad3c6 (Zephyr 4.4.0)
+Microchip base: 56b1a89f397ddc2ebebe55836f26eaa4ef612081 (microchip-v4.5-branch, Zephyr 4.5.0)
 
 Includes all four PR commits:
   c01ef647a013a88e94a8e6c78b13f8082917e87b -- TX descriptor ownership

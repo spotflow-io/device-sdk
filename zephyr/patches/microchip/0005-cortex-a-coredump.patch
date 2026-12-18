@@ -1,0 +1,285 @@
+arm: cortex_a_r: coredump support and kernel oops ESF fix
+Microchip base: 56b1a89f397ddc2ebebe55836f26eaa4ef612081 (microchip-v4.5-branch, Zephyr 4.5.0)
+
+Adds coredump support for ARMv7-A (non-USE_SWITCH) with the same architecture block
+layout as Cortex-M (target code COREDUMP_TGT_ARM_CORTEX_M), so existing tooling can
+parse it. With EXTRA_EXCEPTION_INFO the faulting SP and r4-r11 are captured for aborts;
+for kernel oopses the SP is derived from the SVC frame.
+
+Fixes z_do_kernel_oops() for Cortex-A/R with EXTRA_EXCEPTION_INFO: extra_info is the
+first ESF member there, but the SVC frame does not contain it, so the reason and
+registers were read from the wrong offsets and the ESF copy was left uninitialized.
+
+The Cortex-M GDB stub of coredump_gdbserver.py now detects A/R-profile ELFs from their
+.ARM.attributes and sends the classic ARM 'g' packet layout GDB expects for them (r0-r15,
+f0-f7, fps, cpsr). Without it GDB rejects the registers ("Truncated register 16") and
+cannot show a stack trace.
+
+diff --git a/arch/Kconfig b/arch/Kconfig
+index 126bcd3d0..8ae713051 100644
+--- a/arch/Kconfig
++++ b/arch/Kconfig
+@@ -34,9 +34,9 @@ config ARC
+ config ARM
+ 	bool
+ 	select ARCH_IS_SET
+-	select ARCH_SUPPORTS_COREDUMP if CPU_CORTEX_M
+-	select ARCH_SUPPORTS_COREDUMP_THREADS if CPU_CORTEX_M
+-	select ARCH_SUPPORTS_COREDUMP_STACK_PTR if CPU_CORTEX_M
++	select ARCH_SUPPORTS_COREDUMP if CPU_CORTEX_M || (CPU_AARCH32_CORTEX_A && !USE_SWITCH)
++	select ARCH_SUPPORTS_COREDUMP_THREADS if CPU_CORTEX_M || (CPU_AARCH32_CORTEX_A && !USE_SWITCH)
++	select ARCH_SUPPORTS_COREDUMP_STACK_PTR if CPU_CORTEX_M || (CPU_AARCH32_CORTEX_A && !USE_SWITCH)
+ 	# FIXME: current state of the code for all ARM requires this, but
+ 	# is really only necessary for Cortex-M with ARM MPU!
+ 	select GEN_PRIV_STACKS
+diff --git a/arch/arm/core/cortex_a_r/CMakeLists.txt b/arch/arm/core/cortex_a_r/CMakeLists.txt
+index eed0dc1ae..e8018217e 100644
+--- a/arch/arm/core/cortex_a_r/CMakeLists.txt
++++ b/arch/arm/core/cortex_a_r/CMakeLists.txt
+@@ -22,6 +22,7 @@ zephyr_library_sources_ifdef(CONFIG_IRQ_OFFLOAD irq_offload.c)
+ zephyr_library_sources_ifdef(CONFIG_GEN_SW_ISR_TABLE isr_wrapper.S)
+ zephyr_library_sources_ifdef(CONFIG_USERSPACE thread.c)
+ zephyr_library_sources_ifdef(CONFIG_SEMIHOST semihost.c)
++zephyr_library_sources_ifdef(CONFIG_DEBUG_COREDUMP coredump.c)
+ zephyr_library_sources_ifdef(CONFIG_THREAD_LOCAL_STORAGE __aeabi_read_tp.S)
+ zephyr_library_sources_ifdef(CONFIG_ARCH_CACHE cache.c)
+ zephyr_library_sources_ifdef(CONFIG_USE_SWITCH switch.S)
+diff --git a/arch/arm/core/cortex_a_r/coredump.c b/arch/arm/core/cortex_a_r/coredump.c
+new file mode 100644
+index 000000000..a19b43f2b
+--- /dev/null
++++ b/arch/arm/core/cortex_a_r/coredump.c
+@@ -0,0 +1,115 @@
++/*
++ * Copyright (c) 2020 Intel Corporation.
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ *
++ * Coredump support for ARMv7-A/R (AArch32). The architecture block uses the same layout as
++ * the Cortex-M one (GDB "arm" register set: r0-r12, sp, lr, pc, xPSR), so the existing
++ * tooling can parse it. CPSR of the faulting context is reported in the xPSR slot.
++ *
++ * For aborts and undefined instructions, the faulting SYS-mode stack pointer and r4-r11 are
++ * only known with CONFIG_EXTRA_EXCEPTION_INFO, where the exception entry stores them in the
++ * callee-saved block referenced by the ESF. For kernel oopses (SVC), the stack pointer is
++ * derived from the stacked frame by z_arm_set_fault_sp().
++ */
++
++#include <string.h>
++#include <zephyr/debug/coredump.h>
++#include <zephyr/kernel/thread.h>
++#include <zephyr/arch/arm/cortex_a_r/exception.h>
++
++#define ARCH_HDR_VER 3
++
++uint32_t z_arm_coredump_fault_sp;
++
++struct arm_arch_block {
++	struct {
++		uint32_t r0;
++		uint32_t r1;
++		uint32_t r2;
++		uint32_t r3;
++		uint32_t r12;
++		uint32_t lr;
++		uint32_t pc;
++		uint32_t xpsr;
++		uint32_t sp;
++
++		/* callee registers */
++		uint32_t r4;
++		uint32_t r5;
++		uint32_t r6;
++		uint32_t r7;
++		uint32_t r8;
++		uint32_t r9;
++		uint32_t r10;
++		uint32_t r11;
++	} r;
++	struct {
++		uint32_t callee_saved_valid;  /* non-zero if offset is valid */
++		uint32_t callee_saved_offset; /* offsetof(k_thread, callee_saved) */
++	} callee;
++} __packed;
++
++static struct arm_arch_block arch_blk;
++
++void arch_coredump_info_dump(const struct arch_esf *esf)
++{
++	struct coredump_arch_hdr_t hdr = {
++		.id = COREDUMP_ARCH_HDR_ID,
++		.hdr_version = ARCH_HDR_VER,
++		.num_bytes = sizeof(arch_blk),
++	};
++
++	if (esf == NULL) {
++		return;
++	}
++
++	(void)memset(&arch_blk, 0, sizeof(arch_blk));
++
++	arch_blk.r.r0 = esf->basic.r0;
++	arch_blk.r.r1 = esf->basic.r1;
++	arch_blk.r.r2 = esf->basic.r2;
++	arch_blk.r.r3 = esf->basic.r3;
++	arch_blk.r.r12 = esf->basic.ip;
++	arch_blk.r.lr = esf->basic.lr;
++	arch_blk.r.pc = esf->basic.pc;
++	arch_blk.r.xpsr = esf->basic.xpsr;
++
++#if defined(CONFIG_EXTRA_EXCEPTION_INFO)
++	if (esf->extra_info.callee != NULL) {
++		const _callee_saved_t *callee = esf->extra_info.callee;
++
++		arch_blk.r.r4 = callee->v1;
++		arch_blk.r.r5 = callee->v2;
++		arch_blk.r.r6 = callee->v3;
++		arch_blk.r.r7 = callee->v4;
++		arch_blk.r.r8 = callee->v5;
++		arch_blk.r.r9 = callee->v6;
++		arch_blk.r.r10 = callee->v7;
++		arch_blk.r.r11 = callee->v8;
++		z_arm_coredump_fault_sp = callee->psp;
++
++		arch_blk.callee.callee_saved_valid = 1;
++		arch_blk.callee.callee_saved_offset = offsetof(struct k_thread, callee_saved);
++	}
++#endif
++
++	arch_blk.r.sp = z_arm_coredump_fault_sp;
++
++	coredump_buffer_output((uint8_t *)&hdr, sizeof(hdr));
++	coredump_buffer_output((uint8_t *)&arch_blk, sizeof(arch_blk));
++}
++
++uint16_t arch_coredump_tgt_code_get(void)
++{
++	return COREDUMP_TGT_ARM_CORTEX_M;
++}
++
++uintptr_t arch_coredump_stack_ptr_get(const struct k_thread *thread)
++{
++	if (thread == _current) {
++		return z_arm_coredump_fault_sp;
++	}
++
++	return thread->callee_saved.psp;
++}
+diff --git a/arch/arm/core/fatal.c b/arch/arm/core/fatal.c
+index b1e3ccf7c..f53e7ef60 100644
+--- a/arch/arm/core/fatal.c
++++ b/arch/arm/core/fatal.c
+@@ -138,6 +138,15 @@ void z_do_kernel_oops(const struct arch_esf *esf, _callee_saved_t *callee_regs,
+ #if !(defined(CONFIG_EXTRA_EXCEPTION_INFO) && defined(CONFIG_ARMV7_M_ARMV8_M_MAINLINE))
+ 	ARG_UNUSED(callee_regs);
+ #endif
++#if defined(CONFIG_EXTRA_EXCEPTION_INFO) && \
++	(defined(CONFIG_CPU_AARCH32_CORTEX_A) || defined(CONFIG_CPU_AARCH32_CORTEX_R))
++	/* On Cortex-A/R the extra info is the first member of the ESF, but the SVC
++	 * exception frame passed here does not contain it. Rebase the pointer so that
++	 * the remaining members line up with the stacked frame.
++	 */
++	esf = (const struct arch_esf *)((uintptr_t)esf - sizeof(struct __extra_esf_info));
++#endif
++
+ 	/* Stacked R0 holds the exception reason. */
+ 	unsigned int reason = esf->basic.r0;
+ 
+@@ -165,7 +174,14 @@ void z_do_kernel_oops(const struct arch_esf *esf, _callee_saved_t *callee_regs,
+ #else
+ 	struct arch_esf esf_copy;
+ 
++#if defined(CONFIG_CPU_AARCH32_CORTEX_A) || defined(CONFIG_CPU_AARCH32_CORTEX_R)
++	/* Extra info comes first: copy everything after it */
++	memcpy((uint8_t *)&esf_copy + sizeof(esf_copy.extra_info),
++	       (const uint8_t *)esf + sizeof(esf->extra_info),
++	       sizeof(esf_copy) - sizeof(esf_copy.extra_info));
++#else
+ 	memcpy(&esf_copy, esf, offsetof(struct arch_esf, extra_info));
++#endif
+ 	/* extra exception info is collected in callee_reg. */
+ 
+ 	esf_copy.extra_info = (struct __extra_esf_info) {
+diff --git a/arch/arm/include/cortex_a_r/exception.h b/arch/arm/include/cortex_a_r/exception.h
+index 3c7e9a27d..ca0c524ca 100644
+--- a/arch/arm/include/cortex_a_r/exception.h
++++ b/arch/arm/include/cortex_a_r/exception.h
+@@ -53,7 +53,17 @@ static ALWAYS_INLINE bool arch_is_in_nested_exception(const struct arch_esf *esf
+  * @param exc_return EXC_RETURN value present in LR after exception entry.
+  */
+ static ALWAYS_INLINE void z_arm_set_fault_sp(const struct arch_esf *esf, uint32_t exc_return)
+-{}
++{
++	ARG_UNUSED(exc_return);
++#ifdef CONFIG_DEBUG_COREDUMP
++	/* Only used for the SVC (kernel oops) frame, which is stacked on the thread's own stack:
++	 * the thread's stack pointer is right above it.
++	 */
++	z_arm_coredump_fault_sp = POINTER_TO_UINT(&esf->basic) + sizeof(esf->basic);
++#else
++	ARG_UNUSED(esf);
++#endif
++}
+ 
+ #if defined(CONFIG_USERSPACE)
+ /*
+diff --git a/scripts/coredump/gdbstubs/arch/arm_cortex_m.py b/scripts/coredump/gdbstubs/arch/arm_cortex_m.py
+index 303b0b1b6..338b0cd23 100644
+--- a/scripts/coredump/gdbstubs/arch/arm_cortex_m.py
++++ b/scripts/coredump/gdbstubs/arch/arm_cortex_m.py
+@@ -9,6 +9,7 @@ import logging
+ import struct
+ 
+ from coredump_parser.elf_parser import ThreadInfoOffset
++from elftools.elf.elffile import ELFFile
+ 
+ from gdbstubs.gdbstub import GdbStub
+ 
+@@ -44,14 +45,36 @@ class GdbStub_ARM_CortexM(GdbStub):
+ 
+     GDB_G_PKT_NUM_REGS = 17
+ 
++    # ARMv7-A/R (AArch32) cores use the same coredump layout, but GDB expects the classic ARM
++    # 'g' packet for them: r0-r15, f0-f7 (FPA, 12 bytes each), fps, cpsr.
++    GDB_G_PKT_A_PROFILE_FPA_BYTES = 8 * 12 + 4
++
+     def __init__(self, logfile, elffile):
+         super().__init__(logfile=logfile, elffile=elffile)
+         self.registers = None
+         self.gdb_signal = self.GDB_SIGNAL_DEFAULT
+         self.callee_saved_offset = None
++        self.a_r_profile = self.is_a_r_profile(elffile)
+ 
+         self.parse_arch_data_block()
+ 
++    @staticmethod
++    def is_a_r_profile(elffile):
++        """Return True if the ELF targets an A- or R-profile (not M-profile) core."""
++        try:
++            with open(elffile.elffile, "rb") as fd:
++                section = ELFFile(fd).get_section_by_name(".ARM.attributes")
++                if section is None:
++                    return False
++                for subsection in section.iter_subsections():
++                    for subsubsection in subsection.iter_subsubsections():
++                        for attribute in subsubsection.iter_attributes():
++                            if attribute.tag == "TAG_CPU_ARCH_PROFILE":
++                                return attribute.value in (ord("A"), ord("R"))
++        except (OSError, AttributeError, TypeError):
++            pass
++        return False
++
+     def parse_arch_data_block(self):
+         arch_data_blk = self.logfile.get_arch_data()['data']
+         arch_data_ver = self.logfile.get_arch_data()['hdr_ver']
+@@ -97,6 +120,10 @@ class GdbStub_ARM_CortexM(GdbStub):
+         pkt = b''
+ 
+         while idx < self.GDB_G_PKT_NUM_REGS:
++            if self.a_r_profile and idx == RegNum.XPSR:
++                # f0-f7 and fps are not in the coredump; CPSR follows them
++                pkt += b'x' * (self.GDB_G_PKT_A_PROFILE_FPA_BYTES * 2)
++
+             if idx in registers:
+                 bval = struct.pack(reg_fmt, registers[idx])
+                 pkt += binascii.hexlify(bval)

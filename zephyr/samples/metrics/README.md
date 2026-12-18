@@ -39,6 +39,7 @@ This sample showcases:
   - Infineon CY8CPROTO-062-4343W
   - Microchip PIC32CK GC01 Curiosity Ultra (Ethernet)
   - Microchip SAM E54 Xplained Pro (Ethernet)
+  - Microchip SAMA7D65 Curiosity Pro (Ethernet)
   - Nordic nRF7002 DK
   - NXP FRDM-RW612 (Wi-Fi)
   - Raspberry Pi Pico W
