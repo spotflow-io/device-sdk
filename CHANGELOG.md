@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * Zephyr BLE devices can expose an optional ingest key over GATT, using either Kconfig or the runtime ingest key callback. The SDK requires BLE link encryption by default when a key is configured.
+* Added Zephyr logs, metrics, and coredumps sample profiles for the Microchip SAMA7D65
+  Curiosity Pro (`sama7d65_cpro`) over Ethernet, with Microchip Zephyr patches for SAMA7D6
+  reboot, GMAC RX cache coherency, Cortex-A coredumps, and board Ethernet, plus an
+  at91bootstrap configuration for booting Zephyr from an SD card.
+
+### Changed
+
+* Moved the Microchip west manifest to the Microchip `microchip-v4.5-branch` (Zephyr 4.5.0)
+  and rebased the NVMCTRL G3 patch.
 
 ## [1.0.0] - 2026-11-23
 ### Added

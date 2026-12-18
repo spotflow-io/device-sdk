@@ -1,0 +1,53 @@
+SAMA7D6: reboot through the reset controller
+Microchip base: 56b1a89f397ddc2ebebe55836f26eaa4ef612081 (microchip-v4.5-branch, Zephyr 4.5.0)
+
+Adds sys_arch_reboot() for SAMA7D6. Cortex-A/R only provides an empty weak stub, so
+sys_reboot() returned without resetting. The new function writes back the D-cache, so
+DDR content such as a retained coredump survives, and then triggers an RSTC processor
+and peripheral reset. The RSTC registers are mapped in the MMU.
+
+diff --git a/soc/microchip/sam/sama7/sama7d6/soc.c b/soc/microchip/sam/sama7/sama7d6/soc.c
+index d9dc7734d..cca2613c5 100644
+--- a/soc/microchip/sam/sama7/sama7d6/soc.c
++++ b/soc/microchip/sam/sama7/sama7d6/soc.c
+@@ -7,7 +7,9 @@
+ 
+ #include <zephyr/init.h>
+ #include <zephyr/arch/arm/mmu/arm_mmu.h>
++#include <zephyr/cache.h>
+ #include <zephyr/kernel.h>
++#include <zephyr/sys/reboot.h>
+ #include <delay.h>
+ 
+ #define MMU_REGION_FLEXCOM_DEFN(idx, n)								\
+@@ -87,6 +89,9 @@ static const struct arm_mmu_region mmu_regions[] = {
+ 		   (MMU_REGION_FLAT_ENTRY("ecc-rom", ECC_ROM_ADDR, ECC_ROM_SIZE,
+ 					  MT_STRONGLY_ORDERED | MPERM_R | MPERM_W),))
+ 
++	MMU_REGION_FLAT_ENTRY("rstc", RSTC_BASE_ADDRESS, 0x10,
++			      MT_STRONGLY_ORDERED | MPERM_R | MPERM_W),
++
+ 	MMU_REGION_FLAT_ENTRY("sckc", SCKC_BASE_ADDRESS, 0x4,
+ 			      MT_STRONGLY_ORDERED | MPERM_R | MPERM_W),
+ 
+@@ -154,6 +159,20 @@ const struct arm_mmu_config mmu_config = {
+ 	.mmu_regions = mmu_regions,
+ };
+ 
++void sys_arch_reboot(int type)
++{
++	ARG_UNUSED(type);
++
++	/* Write back dirty cache lines so RAM content (e.g. a retained coredump) survives */
++	(void)sys_cache_data_flush_all();
++
++	/* Processor and peripheral reset; DDR content is not cleared by the reset itself */
++	RSTC_REGS->RSTC_CR = RSTC_CR_KEY_PASSWD | RSTC_CR_PROCRST_Msk;
++
++	for (;;) {
++	}
++}
++
+ void relocate_vector_table(void)
+ {
+ 	write_vbar(CONFIG_KERNEL_VM_BASE);

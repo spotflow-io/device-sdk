@@ -1,0 +1,49 @@
+eth_sam_gmac: keep RX DMA buffers coherent on Cortex-A
+Microchip base: 56b1a89f397ddc2ebebe55836f26eaa4ef612081 (microchip-v4.5-branch, Zephyr 4.5.0)
+
+RX net_bufs are only pointer-aligned, so on the SAMA7D65 (write-back D-cache, 32-byte
+lines) a GMAC RX buffer could share cache lines with other data, and dirty lines of a
+recycled buffer could be evicted over freshly received frames. Depending on the memory
+layout of the image this corrupted TLS handshakes (connect timeouts, -ETIMEDOUT).
+
+Default NET_BUF_ALIGNMENT to 32 on SAMA7D6 when the GMAC is used and invalidate each RX
+buffer before handing it to the GMAC.
+
+diff --git a/drivers/ethernet/eth_sam_gmac.c b/drivers/ethernet/eth_sam_gmac.c
+index 224e7a161..64a000611 100644
+--- a/drivers/ethernet/eth_sam_gmac.c
++++ b/drivers/ethernet/eth_sam_gmac.c
+@@ -416,6 +416,8 @@ static int rx_descriptors_init(Gmac *gmac, struct gmac_queue *queue)
+ 			 "Misaligned RX buffer address");
+ 		__ASSERT(rx_buf->size == CONFIG_NET_BUF_DATA_SIZE,
+ 			 "Incorrect length of RX data buffer");
++		/* Drop any cached lines of the buffer before GMAC writes to it */
++		dcache_invalidate((uint32_t)rx_buf_addr, rx_buf->size);
+ 		/* Give ownership to GMAC and remove the wrap bit */
+ 		rx_desc_list->buf[i].w0 = (uint32_t)rx_buf_addr & GMAC_RXW0_ADDR;
+ 		rx_desc_list->buf[i].w1 = 0U;
+@@ -1258,6 +1260,11 @@ static struct net_pkt *frame_get(struct gmac_queue *queue)
+ 				last_frag = frag;
+ 				frag = new_frag;
+ 				rx_frag_list[tail] = frag;
++				/* Drop any cached (possibly dirty) lines of the new
++				 * buffer before GMAC writes to it, so that a later
++				 * eviction can't overwrite the received data.
++				 */
++				dcache_invalidate((uint32_t)frag->data, frag->size);
+ 			}
+ 		}
+ 
+diff --git a/soc/microchip/sam/sama7/sama7d6/Kconfig.defconfig b/soc/microchip/sam/sama7/sama7d6/Kconfig.defconfig
+index 1d7b75826..faca09ade 100644
+--- a/soc/microchip/sam/sama7/sama7d6/Kconfig.defconfig
++++ b/soc/microchip/sam/sama7/sama7d6/Kconfig.defconfig
+@@ -11,4 +11,8 @@ configdefault NUM_IRQS
+ configdefault SYS_CLOCK_HW_CYCLES_PER_SEC
+ 	default $(dt_node_int_prop_int,/soc/timer@e1800000,clock-frequency)
+ 
++# GMAC DMA buffers must not share D-cache lines with other data
++configdefault NET_BUF_ALIGNMENT
++	default 32 if ETH_SAM_GMAC
++
+ endif # SOC_SERIES_SAMA7D6
